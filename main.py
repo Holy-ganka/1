@@ -1,92 +1,99 @@
 import os
 import requests
 
-TOKEN = os.environ.get("MAX_BOT_TOKEN")
-ROOT_CA = os.environ.get("MAX_ROOT_CA_PATH")
-CHANNEL_ID = os.environ.get("MAX_CHANNEL_ID")
-BASE_URL = "https://platform-api2.max.ru"
+MAX_TOKEN = os.environ.get("MAX_BOT_TOKEN")
+MAX_ROOT_CA = os.environ.get("MAX_ROOT_CA_PATH")
+MAX_CHANNEL_ID = os.environ.get("MAX_CHANNEL_ID")
+VK_TOKEN = os.environ.get("VK_ACCESS_TOKEN")
+VK_API_VERSION = "5.199"
 
-if not TOKEN:
-    raise SystemExit("MAX_BOT_TOKEN is not configured in GitHub Secrets.")
-if not ROOT_CA or not os.path.isfile(ROOT_CA):
-    raise SystemExit("MAX_ROOT_CA_PATH is missing or the trusted CA file was not found.")
-if not CHANNEL_ID:
+if not MAX_TOKEN:
+    raise SystemExit("MAX_BOT_TOKEN is not configured.")
+if not MAX_ROOT_CA or not os.path.isfile(MAX_ROOT_CA):
+    raise SystemExit("The verified MAX root CA file is missing.")
+if not MAX_CHANNEL_ID:
     raise SystemExit("MAX_CHANNEL_ID is not configured.")
+if not VK_TOKEN:
+    raise SystemExit("VK_ACCESS_TOKEN is not configured.")
 
-session = requests.Session()
-session.headers.update({
-    "Authorization": TOKEN,
-    "Accept": "application/json",
-})
-
-def get_json(path, params=None):
-    response = session.get(
-        f"{BASE_URL}{path}",
+def max_get(path, params=None):
+    response = requests.get(
+        f"https://platform-api2.max.ru{path}",
+        headers={"Authorization": MAX_TOKEN, "Accept": "application/json"},
         params=params,
         timeout=30,
-        verify=ROOT_CA,
+        verify=MAX_ROOT_CA,
     )
-    print(f"{path}: HTTP {response.status_code}")
+    print(f"MAX {path}: HTTP {response.status_code}")
     if not response.ok:
-        print("MAX API response:", response.text[:1000])
+        print("MAX response:", response.text[:1000])
     response.raise_for_status()
     return response.json()
 
-def main():
-    print("Checking MAX bot authorization...")
-    bot = get_json("/me")
-    bot_id = bot.get("user_id")
-    print("Bot authorization: OK")
-    print("Bot username:", bot.get("username", "(not returned)"))
-    print("Bot ID:", bot_id)
+def vk_call(method, params=None):
+    payload = dict(params or {})
+    payload["v"] = VK_API_VERSION
+    response = requests.get(
+        f"https://api.vk.ru/method/{method}",
+        headers={"Authorization": f"Bearer {VK_TOKEN}"},
+        params=payload,
+        timeout=30,
+    )
+    print(f"VK {method}: HTTP {response.status_code}")
+    response.raise_for_status()
+    data = response.json()
+    if "error" in data:
+        error = data["error"]
+        # Never print the access token or request URL.
+        raise RuntimeError(
+            f"VK API error {error.get('error_code')}: {error.get('error_msg')}"
+        )
+    return data.get("response")
 
-    print("Checking bot administrator permissions in the source channel...")
-    admin_data = get_json(f"/chats/{CHANNEL_ID}/members/admins")
-    members = admin_data.get("members", [])
+def main():
+    print("=== MAX diagnostic ===")
+    bot = max_get("/me")
+    bot_id = bot.get("user_id")
+    print("MAX bot authorization: OK")
+    print("MAX bot username:", bot.get("username", "(not returned)"))
+    print("MAX bot ID:", bot_id)
+
+    admins = max_get(f"/chats/{MAX_CHANNEL_ID}/members/admins")
     bot_admin = next(
-        (member for member in members if str(member.get("user_id")) == str(bot_id)),
+        (member for member in admins.get("members", [])
+         if str(member.get("user_id")) == str(bot_id)),
         None,
     )
-
-    if bot_admin is None:
-        print("The bot was not found in the channel administrator list.")
+    if not bot_admin:
+        print("MAX bot administrator record was not found.")
     else:
         permissions = bot_admin.get("permissions") or []
-        print("Bot is administrator:", bot_admin.get("is_admin"))
-        print("Current bot permissions:", permissions)
-        print("Can read all channel posts:", "read_all_messages" in permissions)
-        print("Can publish to channel:", "write" in permissions)
+        print("MAX channel permissions:", permissions)
+        print("MAX can read all messages:", "read_all_messages" in permissions)
+        print("MAX can write:", "write" in permissions)
 
-    print("Checking available MAX updates...")
-    data = get_json("/updates", params={"limit": 100, "timeout": 0})
-    updates = data.get("updates", [])
-    print("Updates returned:", len(updates))
+    updates = max_get("/updates", {"limit": 100, "timeout": 0})
+    print("MAX updates currently available:", len(updates.get("updates", [])))
+    print("MAX marker present:", updates.get("marker") is not None)
 
-    for item in updates:
-        message = item.get("message") or {}
-        recipient = message.get("recipient") or {}
-        body = message.get("body") or {}
-        print({
-            "update_type": item.get("update_type"),
-            "chat_id": item.get("chat_id") or recipient.get("chat_id"),
-            "is_channel": item.get("is_channel"),
-            "timestamp": item.get("timestamp"),
-            "has_text": bool(body.get("text")),
-            "attachments_count": len(body.get("attachments") or []),
-        })
-
-    print("Marker present:", data.get("marker") is not None)
-    print("MAX API diagnostic completed. No VK posts were created.")
+    print("=== VK diagnostic ===")
+    resolved = vk_call("utils.resolveScreenName", {"screen_name": "moholife"})
+    print("VK screen name resolution:", resolved)
+    if not resolved or resolved.get("type") != "group":
+        raise RuntimeError("The VK short name did not resolve to a community.")
+    print("VK community ID:", resolved.get("object_id"))
+    print("VK key accepted for community lookup: OK")
+    print("Diagnostic completed. No VK posts were created.")
 
 if __name__ == "__main__":
     try:
         main()
     except requests.exceptions.SSLError as exc:
-        print("TLS certificate verification failed. Check the trusted root certificate setup.")
+        print("TLS certificate verification failed.")
         raise SystemExit(2) from exc
     except requests.exceptions.HTTPError as exc:
-        print("MAX API returned an HTTP error:", str(exc))
+        print("HTTP request failed:", str(exc))
         raise SystemExit(3) from exc
-    except requests.exceptions.RequestException as exc:
-        print("MAX API connection failed:", str(exc))
+    except (requests.exceptions.RequestException, RuntimeError) as exc:
+        print("Diagnostic failed:", str(exc))
         raise SystemExit(4) from exc
