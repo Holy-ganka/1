@@ -750,6 +750,19 @@ def handle_dm_safely(user_id, text):
             logger.exception("Could not send command failure notice to MAX user %s", user_id)
 
 
+def classify_message(message):
+    recipient = message.get("recipient") or {}
+    chat_type = recipient.get("chat_type")
+    if chat_type == "channel":
+        chat_id = recipient.get("chat_id")
+        return ("channel", int(chat_id)) if chat_id is not None else ("ignore", None)
+    if chat_type == "dialog":
+        sender = message.get("sender") or {}
+        user_id = sender.get("user_id") or sender.get("id")
+        return ("dialog", int(user_id)) if user_id is not None else ("ignore", None)
+    return ("ignore", None)
+
+
 def process_update(update):
     kind = update.get("update_type")
     if kind == "bot_added":
@@ -796,31 +809,21 @@ def process_update(update):
 
     if kind == "message_created":
         message = update.get("message") or {}
-        recipient = message.get("recipient") or {}
-        chat_type = recipient.get("chat_type")
-
-        # A channel post and a private bot command are both message_created
-        # updates. Route by the documented Recipient.chat_type, not just
-        # by whether recipient.chat_id happens to be populated.
-        if chat_type == "channel":
-            chat_id = recipient.get("chat_id")
-            if chat_id is not None:
-                with db() as conn:
-                    rows = conn.execute(
-                        """SELECT id,owner_user_id,vk_group_id FROM connections
-                           WHERE max_chat_id=%s AND active=TRUE""",
-                        (int(chat_id),),
-                    ).fetchall()
-                for row in rows:
-                    publish_post(row, message)
+        route, target_id = classify_message(message)
+        if route == "channel":
+            with db() as conn:
+                rows = conn.execute(
+                    """SELECT id,owner_user_id,vk_group_id FROM connections
+                       WHERE max_chat_id=%s AND active=TRUE""",
+                    (target_id,),
+                ).fetchall()
+            for row in rows:
+                publish_post(row, message)
             return
 
-        if chat_type == "dialog":
-            sender = message.get("sender") or {}
-            user_id = sender.get("user_id") or sender.get("id")
+        if route == "dialog":
             text = (message.get("body") or {}).get("text") or ""
-            if user_id:
-                handle_dm_safely(int(user_id), text)
+            handle_dm_safely(target_id, text)
             return
 
         # Do not publish messages from ordinary group chats.
