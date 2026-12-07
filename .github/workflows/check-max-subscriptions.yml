@@ -53,4 +53,33 @@ jobs:
                   "url_configured": bool(item.get("url")),
                   "update_types": sorted(item.get("update_types") or [])
               })
+
+          channel_id = "-76223426802995"
+          print("Checking configured MAX channel endpoint shape...")
+          channel_response = requests.get(
+              f"https://platform-api2.max.ru/chats/{channel_id}",
+              headers={"Authorization": token, "Accept": "application/json"},
+              timeout=20,
+              verify="/tmp/russian_trusted_root_ca.pem"
+          )
+          channel_response.raise_for_status()
+          channel = channel_response.json()
+          print("Channel title available:", bool(channel.get("title")))
+          print("Channel is_channel:", channel.get("is_channel"))
+
+          print("Checking channel admin list shape...")
+          admins_response = requests.get(
+              f"https://platform-api2.max.ru/chats/{channel_id}/members/admins",
+              headers={"Authorization": token, "Accept": "application/json"},
+              timeout=20,
+              verify="/tmp/russian_trusted_root_ca.pem"
+          )
+          admins_response.raise_for_status()
+          admins = admins_response.json()
+          members = admins.get("members", [])
+          print("Admin list keys:", sorted(admins.keys()))
+          print("Admin count:", len(members))
+          if members:
+              print("Admin member fields:", sorted(members[0].keys()))
+              print("Admin role fields present:", "is_admin" in members[0], "is_owner" in members[0])
           PY
