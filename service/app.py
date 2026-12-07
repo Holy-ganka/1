@@ -457,8 +457,10 @@ def create_link(user_id, chat_id, group_id):
     send(
         user_id,
         f"✅ Связка создана:\n**MAX:** {channel['title']}\n**VK:** {group['name']}\n\n"
-        "Новые публикации будут автоматически переноситься в это сообщество.",
-        [[message_button("🔀 Создать связку"), message_button("📋 Мои подключения")],
+        "Текст новых публикаций и ссылка на оригинал будут отправляться автоматически. "
+        "Фото и видео пока остаются в MAX.",
+        [[message_button("🔀 Создать связку")],
+         [message_button("📋 Мои подключения")],
          [message_button("⬅️ В меню")]],
     )
 
@@ -564,7 +566,8 @@ def handle_dm(user_id, text):
             "2. Подключи сообщество VK через защищённую форму: понадобится ключ доступа сообщества с разрешением «Стена».\n"
             "3. Создай связку MAX → VK.\n\n"
             "Можно подключить несколько каналов и сообществ.",
-            [[message_button("➕ Добавить канал MAX"), message_button("🔗 Подключить VK")],
+            [[message_button("➕ Добавить канал MAX")],
+             [message_button("🔗 Подключить VK")],
              [message_button("⬅️ В меню")]],
         )
     elif text.startswith("MAX-CHANNEL-"):
