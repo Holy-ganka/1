@@ -488,7 +488,7 @@ def show_connections(user_id):
 def show_history(user_id):
     with db() as conn:
         rows = conn.execute(
-            """SELECT p.max_mid,p.vk_post_id,p.status,p.updated_at,
+            """SELECT p.max_mid,p.vk_post_id,p.status,p.last_error,p.updated_at,
                       m.title AS source,g.name AS target
                FROM processed_posts p
                JOIN connections c ON c.id=p.connection_id
@@ -507,6 +507,8 @@ def show_history(user_id):
         status = {"posted": "✅ опубликовано", "failed": "⚠️ ошибка",
                   "retry": "🔁 повторная попытка", "processing": "⏳ в обработке"}.get(row["status"], row["status"])
         lines.append(f"• {row['source']} → {row['target']}: {status}")
+        if row.get("status") == "failed":
+            lines.append("  Проверь ключ VK и разрешения сообщества.")
         if row.get("vk_post_id"):
             lines.append(f"  ID записи VK: {row['vk_post_id']}")
     send(user_id, "\n".join(lines), [[message_button("⬅️ В меню")]])
@@ -664,7 +666,8 @@ def publish_post(connection, message):
         if prior:
             conn.execute(
                 """UPDATE processed_posts SET status='processing',attempts=attempts+1,
-                   updated_at=now() WHERE connection_id=%s AND max_mid=%s""",
+                   last_error=NULL,updated_at=now()
+                   WHERE connection_id=%s AND max_mid=%s""",
                 (connection["id"], max_mid),
             )
         else:
@@ -675,41 +678,55 @@ def publish_post(connection, message):
             )
         conn.commit()
 
-    token = vk_token_for_group(
-        int(connection["owner_user_id"]), int(connection["vk_group_id"])
-    )
-    text = (body.get("text") or "").strip() or "Новая публикация в канале MAX."
-    source_url = message.get("url") or ""
-    attachment_types = {
-        str(item.get("type")) for item in (body.get("attachments") or [])
-        if item.get("type")
-    }
-    notes = []
-    if "image" in attachment_types:
-        notes.append("В MAX-посте есть фотография; она доступна по ссылке на оригинал.")
-    if "video" in attachment_types:
-        notes.append("В MAX-посте есть видео; оно доступно по ссылке на оригинал.")
-    if notes:
-        text += "\n\n" + "\n".join(notes)
-    if source_url:
-        text += "\n\nОригинал в MAX: " + source_url
-    guid = hashlib.sha256(
-        f"maxvk:{connection['id']}:{max_mid}".encode()
-    ).hexdigest()[:32]
-    params = {
-        "owner_id": -int(connection["vk_group_id"]),
-        "from_group": 1,
-        "message": text[:15000],
-        "guid": guid,
-    }
-    result = vk_api_call("wall.post", token, params)
-    with db() as conn:
-        conn.execute(
-            """UPDATE processed_posts SET vk_post_id=%s,status='posted',updated_at=now()
-               WHERE connection_id=%s AND max_mid=%s""",
-            (int(result["post_id"]), connection["id"], max_mid),
+    try:
+        token = vk_token_for_group(
+            int(connection["owner_user_id"]), int(connection["vk_group_id"])
         )
-        conn.commit()
+        text = (body.get("text") or "").strip() or "Новая публикация в канале MAX."
+        source_url = message.get("url") or ""
+        attachment_types = {
+            str(item.get("type")) for item in (body.get("attachments") or [])
+            if item.get("type")
+        }
+        notes = []
+        if "image" in attachment_types:
+            notes.append("В MAX-посте есть фотография; она доступна по ссылке на оригинал.")
+        if "video" in attachment_types:
+            notes.append("В MAX-посте есть видео; оно доступно по ссылке на оригинал.")
+        if notes:
+            text += "\n\n" + "\n".join(notes)
+        if source_url:
+            text += "\n\nОригинал в MAX: " + source_url
+        guid = hashlib.sha256(
+            f"maxvk:{connection['id']}:{max_mid}".encode()
+        ).hexdigest()[:32]
+        params = {
+            "owner_id": -int(connection["vk_group_id"]),
+            "from_group": 1,
+            "message": text[:15000],
+            "guid": guid,
+        }
+        result = vk_api_call("wall.post", token, params)
+        with db() as conn:
+            conn.execute(
+                """UPDATE processed_posts SET vk_post_id=%s,status='posted',
+                   last_error=NULL,updated_at=now()
+                   WHERE connection_id=%s AND max_mid=%s""",
+                (int(result["post_id"]), connection["id"], max_mid),
+            )
+            conn.commit()
+    except Exception as exc:
+        try:
+            with db() as conn:
+                conn.execute(
+                    """UPDATE processed_posts SET status='failed',last_error=%s,
+                       updated_at=now() WHERE connection_id=%s AND max_mid=%s""",
+                    (str(exc)[:1000], connection["id"], max_mid),
+                )
+                conn.commit()
+        except Exception:
+            logger.exception("Could not save post failure for MAX mid %s", max_mid)
+        raise
 
 
 def process_update(update):
