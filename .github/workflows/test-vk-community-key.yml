@@ -1,0 +1,55 @@
+name: Безопасная проверка ключа VK-сообщества
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Проверить право вызова wall.post без публикации
+        env:
+          VK_ACCESS_TOKEN: ${{ secrets.VK_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          token = os.environ.get("VK_ACCESS_TOKEN")
+          if not token:
+              raise SystemExit("VK_ACCESS_TOKEN is missing")
+
+          response = requests.post(
+              "https://api.vk.ru/method/wall.post",
+              headers={"Authorization": f"Bearer {token}"},
+              data={
+                  "v": "5.199",
+                  "owner_id": "-211303526",
+                  "from_group": "1"
+              },
+              timeout=30
+          )
+          response.raise_for_status()
+          data = response.json()
+          error = data.get("error")
+
+          if not error:
+              raise SystemExit("Unexpected VK response. No text or attachments were supplied.")
+
+          code = error.get("error_code")
+          message = error.get("error_msg", "")
+          print("VK error code:", code)
+          print("VK response:", message)
+
+          if code == 100:
+              print("The API accepted the wall.post method and rejected the request for missing required post content. No post was created.")
+          elif code == 27:
+              print("The community token cannot use wall.post. A different authorization mechanism is required.")
+              raise SystemExit(2)
+          else:
+              print("The result is inconclusive; inspect the returned validation error.")
+              raise SystemExit(3)
+          PY
