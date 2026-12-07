@@ -112,6 +112,9 @@ def init_db():
         conn.execute(
             "ALTER TABLE vk_groups ADD COLUMN IF NOT EXISTS token_enc TEXT"
         )
+        conn.execute(
+            "ALTER TABLE vk_groups ADD COLUMN IF NOT EXISTS token_enc TEXT"
+        )
         conn.commit()
 
 
@@ -312,10 +315,9 @@ def resolve_vk_community(token, community_url):
     value = (community_url or "").strip()
     if not value:
         raise RuntimeError("Укажи ссылку на сообщество VK.")
+
     if re.fullmatch(r"\d+", value):
         group_id = int(value)
-        label = f"Сообщество {group_id}"
-        screen_name = None
     else:
         candidate = value if "://" in value else "https://" + value
         parsed = urlparse(candidate)
@@ -328,36 +330,40 @@ def resolve_vk_community(token, community_url):
         id_match = re.fullmatch(r"(?:club|public)?(\d+)", screen_name)
         if id_match:
             group_id = int(id_match.group(1))
-            label = f"Сообщество {group_id}"
         else:
-            resolved = vk_api_call("utils.resolveScreenName", token, {"screen_name": screen_name})
+            resolved = vk_api_call(
+                "utils.resolveScreenName", token, {"screen_name": screen_name}
+            )
             if not resolved or resolved.get("type") != "group":
                 raise RuntimeError("Ссылка не распознаётся как сообщество VK.")
             group_id = int(resolved["object_id"])
-            label = screen_name
 
-    # Permission probe: no message or attachments are provided, so this call
-    # cannot create a wall post. VK must reject it as missing message content.
-    response = requests.post(
-        VK_API + "/wall.post",
-        headers={"Authorization": "Bearer " + token},
-        data={"v": VK_API_VERSION, "owner_id": -group_id, "from_group": 1},
-        timeout=30,
-    )
-    response.raise_for_status()
-    payload = response.json()
-    error = payload.get("error")
-    if not error:
-        raise RuntimeError("VK вернул неожиданный ответ. Подключение остановлено.")
-    code = error.get("error_code")
-    if code == 27:
-        raise RuntimeError("VK не разрешил этому ключу публиковать записи. Создай ключ сообщества с правом «Стена».")
-    if code not in {100}:
+    permissions = vk_api_call("groups.getTokenPermissions", token)
+    allowed = {
+        item.get("name")
+        for item in (permissions or {}).get("permissions", [])
+        if item.get("name")
+    }
+    if "wall" not in allowed:
         raise RuntimeError(
-            f"VK не подтвердил право публикации (код {code}). Проверь права ключа сообщества."
+            "В ключе VK нет разрешения «Стена». Создай новый ключ сообщества с этим разрешением."
         )
-    return group_id, label, screen_name
 
+    details = vk_api_call("groups.getById", token, {"group_id": group_id})
+    groups = (details or {}).get("groups", [])
+    matching = next(
+        (item for item in groups if int(item.get("id", 0)) == group_id),
+        None,
+    )
+    if not matching:
+        raise RuntimeError(
+            "Этот ключ не принадлежит указанному сообществу. "
+            "Проверь, что ссылка и ключ взяты из одного и того же сообщества."
+        )
+
+    # No publication is performed during setup. The first real test post is
+    # a separate, explicit end-to-end check after the service is deployed.
+    return group_id, matching.get("name") or f"Сообщество {group_id}", matching.get("screen_name")
 
 def save_vk_community(user_id, one_time_key, community_url, community_token):
     if not one_time_key or not community_token:
@@ -869,8 +875,8 @@ def startup():
         raise RuntimeError("Missing required settings: " + ", ".join(missing))
     if not PUBLIC_BASE_URL.startswith("https://"):
         raise RuntimeError("PUBLIC_BASE_URL must use HTTPS.")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{5,256}", MAX_WEBHOOK_SECRET):
-        raise RuntimeError("MAX_WEBHOOK_SECRET must be 5–256 letters, digits, underscores or hyphens.")
+    if not re.fullmatch(r"[A-Za-z0-9-]{5,256}", MAX_WEBHOOK_SECRET):
+        raise RuntimeError("MAX_WEBHOOK_SECRET must be 5–256 letters, digits or hyphens.")
     if not MAX_WEBHOOK_URL.startswith("https://"):
         raise RuntimeError("MAX_WEBHOOK_URL must use HTTPS.")
     seed_existing_channels()
