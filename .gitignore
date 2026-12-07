@@ -1,0 +1,10 @@
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+deploy/.env
+service/.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
