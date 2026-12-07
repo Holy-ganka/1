@@ -2,6 +2,7 @@ import os
 import re
 import json
 import time
+import logging
 import secrets
 import hashlib
 import base64
@@ -33,6 +34,9 @@ INITIAL_MAX_CHANNEL_IDS = os.getenv("INITIAL_MAX_CHANNEL_IDS", "")
 VK_APP_ID = os.getenv("VK_APP_ID", "")
 VK_REDIRECT_URI = os.getenv("VK_REDIRECT_URI", "") or (PUBLIC_BASE_URL + "/vk/callback" if PUBLIC_BASE_URL else "")
 FERNET_KEY = os.getenv("FERNET_KEY", "")
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger("max-vk-autoposter")
 
 cipher = Fernet(FERNET_KEY.encode()) if FERNET_KEY else None
 app = FastAPI(title=APP_NAME, version="0.2.0")
@@ -90,6 +94,7 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'new',
             attempts INTEGER NOT NULL DEFAULT 0,
             available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            processing_started_at TIMESTAMPTZ,
             last_error TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
         """CREATE TABLE IF NOT EXISTS processed_posts (
@@ -507,7 +512,7 @@ def show_history(user_id):
     lines = ["**Последние публикации:**"]
     for row in rows:
         status = {"posted": "✅ опубликовано", "failed": "⚠️ ошибка",
-                  "processing": "⏳ в обработке"}.get(row["status"], row["status"])
+                  "retry": "🔁 повторная попытка", "processing": "⏳ в обработке"}.get(row["status"], row["status"])
         lines.append(f"• {row['source']} → {row['target']}: {status}")
         if row.get("vk_post_id"):
             lines.append(f"  ID записи VK: {row['vk_post_id']}")
@@ -807,13 +812,15 @@ def process_one_event():
     with db() as conn:
         job = conn.execute(
             """SELECT * FROM webhook_events
-               WHERE status IN ('new','retry') AND available_at<=now()
+               WHERE (status IN ('new','retry') AND available_at<=now())
+                  OR (status='processing' AND processing_started_at < now() - interval '5 minutes')
                ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1"""
         ).fetchone()
         if not job:
             return False
         conn.execute(
-            "UPDATE webhook_events SET status='processing',attempts=attempts+1 WHERE id=%s",
+            """UPDATE webhook_events SET status='processing',attempts=attempts+1,
+               processing_started_at=now() WHERE id=%s""",
             (job["id"],),
         )
         conn.commit()
@@ -821,17 +828,20 @@ def process_one_event():
         process_update(job["payload"])
         with db() as conn:
             conn.execute(
-                "UPDATE webhook_events SET status='done',last_error=NULL WHERE id=%s",
+                """UPDATE webhook_events SET status='done',last_error=NULL,
+                   processing_started_at=NULL WHERE id=%s""",
                 (job["id"],),
             )
             conn.commit()
     except Exception as exc:
+        logger.exception("Webhook event %s failed; retry will be scheduled", job["id"])
         attempts = int(job["attempts"]) + 1
         status = "failed" if attempts >= 10 else "retry"
         delay = min(3600, 15 * (2 ** min(attempts, 8)))
         with db() as conn:
             conn.execute(
                 """UPDATE webhook_events SET status=%s,last_error=%s,
+                   processing_started_at=NULL,
                    available_at=now()+(%s || ' seconds')::interval WHERE id=%s""",
                 (status, str(exc)[:800], delay, job["id"]),
             )
@@ -845,6 +855,7 @@ def worker_loop():
             if not process_one_event():
                 time.sleep(1)
         except Exception:
+            logger.exception("Background worker loop failed")
             time.sleep(3)
 
 
