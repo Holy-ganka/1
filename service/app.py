@@ -303,6 +303,7 @@ def vk_setup_link(user_id):
     one_time_key = secrets.token_urlsafe(32)
     key_hash = hashlib.sha256(one_time_key.encode()).hexdigest()
     with db() as conn:
+        conn.execute("DELETE FROM vk_setup_forms WHERE expires_at<=now()")
         conn.execute(
             """INSERT INTO vk_setup_forms(key_hash,max_user_id,expires_at)
                VALUES (%s,%s,%s)""",
@@ -323,7 +324,7 @@ def resolve_vk_community(token, community_url):
         candidate = value if "://" in value else "https://" + value
         parsed = urlparse(candidate)
         host = (parsed.netloc or "").lower()
-        if host not in {"vk.ru", "vk.com", "www.vk.com", "m.vk.com"}:
+        if host not in {"vk.ru", "www.vk.ru", "m.vk.ru", "vk.com", "www.vk.com", "m.vk.com"}:
             raise RuntimeError("Укажи ссылку вида https://vk.ru/shortname или числовой ID.")
         screen_name = parsed.path.strip("/").split("/", 1)[0].split("?", 1)[0]
         if not screen_name:
@@ -557,7 +558,7 @@ def handle_dm(user_id, text):
         send(
             user_id,
             "1. Добавь бота в свой канал MAX администратором с правом чтения публикаций.\n"
-            "2. Подключи свой аккаунт VK через безопасную авторизацию.\n"
+            "2. Подключи сообщество VK через защищённую форму: понадобится ключ доступа сообщества с разрешением «Стена».\n"
             "3. Создай связку MAX → VK.\n\n"
             "Можно подключить несколько каналов и сообществ.",
             [[message_button("➕ Добавить канал MAX"), message_button("🔗 Подключить VK")],
