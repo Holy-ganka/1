@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: max-vk-autoposter
+    runtime: docker
+    branch: new-bot
+    rootDir: service
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: MAX_BOT_TOKEN
+        sync: false
+      - key: MAX_WEBHOOK_SECRET
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: VK_APP_ID
+        sync: false
+      - key: VK_REDIRECT_URI
+        sync: false
+      - key: FERNET_KEY
+        sync: false
+      - key: INITIAL_MAX_CHANNEL_IDS
+        value: "-76223426802995"
