@@ -15,6 +15,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Install trusted Russian root certificate
+        run: |
+          curl --fail --silent --show-error --location \
+            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+            --output /tmp/russian_trusted_root_ca.pem
+          actual="$(openssl x509 -in /tmp/russian_trusted_root_ca.pem -noout -fingerprint -sha256 | cut -d= -f2)"
+          expected="D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31"
+          test "$actual" = "$expected"
       - name: Read current MAX webhook subscriptions without changing them
         env:
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
@@ -30,7 +38,8 @@ jobs:
           response = requests.get(
               "https://platform-api2.max.ru/subscriptions",
               headers={"Authorization": token, "Accept": "application/json"},
-              timeout=20
+              timeout=20,
+              verify="/tmp/russian_trusted_root_ca.pem"
           )
           print("HTTP status:", response.status_code)
           response.raise_for_status()
