@@ -6,11 +6,11 @@ Multi-user service: each MAX user can connect MAX channels and VK communities, c
 
 - MAX chat bot menu (no separate mini-app required).
 - Multiple MAX channels and multiple VK communities per user.
-- VK ID OAuth 2.1 / PKCE authorization. User passwords and access tokens are never sent to the MAX bot chat.
-- Encrypted VK access and refresh tokens in PostgreSQL.
+- Secure, one-time HTTPS form for adding each VK community access key.
+- Community keys are encrypted with Fernet before being stored in PostgreSQL; keys are never sent in MAX chat messages.
 - MAX Webhook receiver with shared-secret validation and an event queue.
 - Per-link duplicate protection.
-- Text posts and photo attachments are copied to VK; a video post keeps a link to the original MAX post in this first release.
+- Text posts are copied to VK with a link to the original MAX post. Photos and videos are not uploaded in this first release because VK does not allow community keys to call its media upload endpoint.
 - Link pause/resume and publication history.
 
 ## Runtime configuration
@@ -22,8 +22,6 @@ Required environment variables:
 - `MAX_WEBHOOK_SECRET` — 5–256 characters; use only letters, digits and hyphens.
 - `PUBLIC_BASE_URL` — the public HTTPS address of this service.
 - `MAX_WEBHOOK_URL` — normally `PUBLIC_BASE_URL + /max/webhook`.
-- `VK_APP_ID` — VK ID application identifier.
-- `VK_REDIRECT_URI` — must exactly match the redirect URI in the VK ID app.
 - `FERNET_KEY` — stable encryption key for stored VK tokens.
 - `INITIAL_MAX_CHANNEL_IDS` — optional comma-separated channel IDs already containing the bot before webhook setup.
 
@@ -50,9 +48,8 @@ Do not commit real tokens, database URLs, webhook secrets or encryption keys.
 3. Select Docker and set the service root directory to `service`.
 4. Add the environment variables listed above.
 5. Set `PUBLIC_BASE_URL` to the HTTPS Render service URL.
-6. In VK ID settings, register exactly `https://YOUR-SERVICE/vk/callback` as the redirect URI.
-7. Deploy, then check `/health`.
-8. On first startup, the service registers its HTTPS endpoint with MAX through `POST /subscriptions`.
+6. Deploy, then check `/health`.
+7. On first startup, the service registers its HTTPS endpoint with MAX through `POST /subscriptions`.
 
 MAX requires a public HTTPS Webhook endpoint on port 443 and a response within 30 seconds. Keep one always-on service instance for production; sleeping/free instances are suitable only for temporary tests.
 
@@ -65,7 +62,13 @@ MAX requires a public HTTPS Webhook endpoint on port 443 and a response within 3
 
 ## VK onboarding
 
-Each user connects their own VK account through VK ID. The service uses the resulting user access token for community discovery and `wall.post`. The user chooses communities where they have administrative rights.
+1. In each target community, open “Управление” → “Работа с API” → “Ключи доступа”.
+2. Create a community access key with the “Стена” permission.
+3. In the MAX bot, click “Подключить VK”. The bot sends a one-time HTTPS form link.
+4. Paste the community URL and the key into that form. The key is encrypted before it is stored.
+5. The bot validates the key against VK without creating a post, then shows the connected community in the MAX menu.
+
+The first release copies text and adds a link to the original MAX post. It does not upload photo/video files to VK. The community key cannot call VK's `photos.getWallUploadServer` endpoint.
 
 ## Local development
 
@@ -77,6 +80,6 @@ pip install -r requirements.txt
 uvicorn app:app --reload --port 8000
 ```
 
-Set `DATABASE_URL`, `MAX_BOT_TOKEN`, `MAX_WEBHOOK_SECRET`, `PUBLIC_BASE_URL`, `VK_APP_ID`, `VK_REDIRECT_URI` and `FERNET_KEY` before starting.
+Set `DATABASE_URL`, `MAX_BOT_TOKEN`, `MAX_WEBHOOK_SECRET`, `PUBLIC_BASE_URL` and `FERNET_KEY` before starting.
 
 A local service is not reachable by MAX Webhook unless it is exposed through a valid public HTTPS endpoint on port 443.
