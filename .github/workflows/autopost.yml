@@ -3,6 +3,9 @@ name: Автопостинг MAX → VK
 on:
   schedule:
     - cron: "*/15 * * * *"
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       dry_run:
@@ -64,4 +67,4 @@ jobs:
           VK_GROUP_ID: "211303526"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AUTOPUBLISH_ENABLED: "true"
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || '1' }}
