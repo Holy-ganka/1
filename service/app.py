@@ -96,6 +96,7 @@ def init_db():
             vk_post_id BIGINT,
             status TEXT NOT NULL DEFAULT 'processing',
             attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             UNIQUE(connection_id, max_mid))""",
         """CREATE TABLE IF NOT EXISTS vk_setup_forms (
@@ -111,6 +112,9 @@ def init_db():
         )
         conn.execute(
             "ALTER TABLE vk_groups ADD COLUMN IF NOT EXISTS token_enc TEXT"
+        )
+        conn.execute(
+            "ALTER TABLE processed_posts ADD COLUMN IF NOT EXISTS last_error TEXT"
         )
         conn.commit()
 
@@ -832,7 +836,6 @@ def register_webhook():
 
     expected_types = [
         "bot_added", "bot_removed", "bot_started", "message_created",
-        "message_edited", "bot_admin_permissions_changed",
     ]
     secret_hash = hashlib.sha256(MAX_WEBHOOK_SECRET.encode()).hexdigest()
 
