@@ -6,6 +6,7 @@ on:
       - new-bot
     paths:
       - "service/**"
+      - "deploy/**"
       - ".github/workflows/validate-new-bot.yml"
   workflow_dispatch:
 
