@@ -1,8 +1,13 @@
-
 name: Проверка MAX
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -19,6 +24,27 @@ jobs:
 
       - name: Установить библиотеку
         run: pip install requests
+
+      - name: Скачать и проверить корневой сертификат НУЦ Минцифры
+        shell: bash
+        run: |
+          set -euo pipefail
+          CERT_PATH="$RUNNER_TEMP/russian_trusted_root_ca.pem"
+          CERT_URL="https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt"
+          EXPECTED_FINGERPRINT="D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31"
+
+          curl --fail --silent --show-error --location "$CERT_URL" --output "$CERT_PATH"
+
+          ACTUAL_FINGERPRINT="$(openssl x509 -in "$CERT_PATH" -noout -fingerprint -sha256 | cut -d= -f2)"
+          echo "Downloaded root certificate SHA-256: $ACTUAL_FINGERPRINT"
+
+          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            echo "::error::The downloaded root certificate fingerprint did not match the published fingerprint."
+            exit 1
+          fi
+
+          echo "MAX_ROOT_CA_PATH=$CERT_PATH" >> "$GITHUB_ENV"
+          echo "Trusted root certificate verified."
 
       - name: Проверить подключение MAX
         run: python main.py
