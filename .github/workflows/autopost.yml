@@ -1,0 +1,67 @@
+name: Автопостинг MAX → VK
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Проверочный запуск без публикации в VK"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: max-to-vk-autopost
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Получить файлы
+        uses: actions/checkout@v4
+
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Установить библиотеку
+        run: pip install requests
+
+      - name: Скачать и проверить корневой сертификат НУЦ Минцифры
+        shell: bash
+        run: |
+          set -euo pipefail
+          CERT_PATH="$RUNNER_TEMP/russian_trusted_root_ca.pem"
+          CERT_URL="https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt"
+          EXPECTED_FINGERPRINT="D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31"
+
+          curl --fail --silent --show-error --location "$CERT_URL" --output "$CERT_PATH"
+          ACTUAL_FINGERPRINT="$(openssl x509 -in "$CERT_PATH" -noout -fingerprint -sha256 | cut -d= -f2)"
+          echo "Downloaded root certificate SHA-256: $ACTUAL_FINGERPRINT"
+
+          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            echo "::error::Root certificate fingerprint mismatch."
+            exit 1
+          fi
+
+          echo "MAX_ROOT_CA_PATH=$CERT_PATH" >> "$GITHUB_ENV"
+          echo "Trusted root certificate verified."
+
+      - name: Проверить новые публикации и перенести их в VK
+        run: python main.py
+        env:
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          MAX_CHANNEL_ID: "-76223426802995"
+          VK_ACCESS_TOKEN: ${{ secrets.VK_ACCESS_TOKEN }}
+          VK_GROUP_ID: "211303526"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTOPUBLISH_ENABLED: "true"
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
