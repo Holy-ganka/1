@@ -39,6 +39,10 @@ DOMAIN="$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')"
 
 DNS_IP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1 {print $1}' || true)"
 [[ -n "$DNS_IP" ]] || fail "Домен $DOMAIN пока не разрешается в IPv4. Сначала создай A-запись и повтори установку."
+PUBLIC_IPV4="$(curl -4fsS --max-time 10 https://api.ipify.org || true)"
+if [[ -n "$PUBLIC_IPV4" && "$DNS_IP" != "$PUBLIC_IPV4" ]]; then
+  fail "A-запись $DOMAIN указывает на $DNS_IP, а публичный IPv4 этого VPS — $PUBLIC_IPV4. Укажи прямую DNS-only A-запись на адрес VPS."
+fi
 echo "DNS A-запись найдена: $DOMAIN → $DNS_IP"
 echo
 
