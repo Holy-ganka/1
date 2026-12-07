@@ -2,7 +2,9 @@
   "initialized": true,
   "last_processed_timestamp": 1796641046675,
   "processed_ids": [
-    "mid.ffffbaacd9b8cacd01a25026c09348ad"
+    "mid.ffffbaacd9b8cacd01a25026c09348ad",
+    "mid.ffffbaacd9b8cacd01a25090f39e4553",
+    "mid.ffffbaacd9b8cacd01a25091df541482"
   ],
-  "note": "Baseline set during setup. Older MAX posts will not be backfilled."
+  "note": "Setup baseline plus the two initial test posts marked as processed. New MAX posts will be handled going forward."
 }
