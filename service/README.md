@@ -41,17 +41,9 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 Do not commit real tokens, database URLs, webhook secrets or encryption keys.
 
-## Deploy on Render
+## Deploy on a VPS
 
-1. Create a managed PostgreSQL database (Neon or another provider) and copy its connection string.
-2. Connect this repository to Render and select branch `new-bot`.
-3. Select Docker and set the service root directory to `service`.
-4. Add the environment variables listed above.
-5. Set `PUBLIC_BASE_URL` to the HTTPS Render service URL.
-6. Deploy, then check `/health`.
-7. On first startup, the service registers its HTTPS endpoint with MAX through `POST /subscriptions`.
-
-MAX requires a public HTTPS Webhook endpoint on port 443 and a response within 30 seconds. Keep one always-on service instance for production; sleeping/free instances are suitable only for temporary tests.
+Follow the [VPS deployment guide](../deploy/README.md). MAX Webhook requires a public HTTPS endpoint on port 443 and a static public IP address. A sleeping/free web host is not suitable for production.
 
 ## MAX channel onboarding
 
