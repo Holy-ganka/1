@@ -20,39 +20,21 @@ MAX требует, чтобы Webhook был доступен по HTTPS на �
 
 ## Шаги развертывания
 
-1. Создай VPS с Ubuntu LTS и публичным IPv4. Не выбирай вариант без публичного IP.
-2. Создай DNS A-запись своего домена/поддомена на IPv4 сервера. Подожди, пока DNS начнёт разрешаться на этот адрес.
-3. В панели VPS открой сетевые правила и разреши входящие TCP 22 (для администрирования), TCP 80 и TCP 443. Не открывай наружу порт PostgreSQL 5432 или порт приложения 10000.
-4. Установи Docker Engine и Docker Compose Plugin по официальной инструкции: https://docs.docker.com/engine/install/ubuntu/
-5. Склонируй GitHub-репозиторий и переключись на ветку `new-bot`:
+1. Создай VPS с Ubuntu LTS (рекомендуемый минимум — 2 vCPU, 4 ГБ RAM, 50 ГБ NVMe) и постоянным публичным IPv4.
+2. Создай DNS A-запись своего домена/поддомена на IPv4 сервера. Для первичной установки лучше использовать прямую DNS-запись без проксирования через CDN.
+3. В панели VPS разреши входящие TCP-порты 22 (SSH), 80 и 443. Не открывай наружу порт PostgreSQL 5432 или порт приложения 10000.
+4. Подключись к серверу по SSH. Скачай установщик и запусти его от root:
    ```bash
-   git clone https://github.com/Holy-ganka/1.git
-   cd 1
-   git checkout new-bot
+   sudo apt-get update
+   sudo apt-get install -y curl
+   curl -fsSL https://raw.githubusercontent.com/Holy-ganka/1/new-bot/deploy/install.sh -o install.sh
+   sudo bash install.sh
    ```
-6. Создай конфигурацию:
-   ```bash
-   cp deploy/.env.example deploy/.env
-   nano deploy/.env
-   ```
-   Заполни `DOMAIN`, `POSTGRES_PASSWORD`, `MAX_BOT_TOKEN`, `MAX_WEBHOOK_SECRET` и `FERNET_KEY`.
-7. Создай Fernet key локально (на своём компьютере или сервере):
-   ```bash
-   docker run --rm python:3.12-slim sh -c "pip install -q cryptography && python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
-   ```
-   Сохрани ключ один раз. Не генерируй его заново при каждом перезапуске.
-8. Запусти сервис:
-   ```bash
-   cd deploy
-   docker compose --env-file .env up -d --build
-   ```
-9. Проверь:
-   ```bash
-   docker compose --env-file .env ps
-   curl https://YOUR-DOMAIN/health
-   ```
-   В ответе должно быть `{"ok":true,...}`. Caddy сам запросит публичный TLS-сертификат, если DNS и порты 80/443 настроены правильно.
-10. При первом запуске приложение зарегистрирует Webhook MAX через `POST /subscriptions`.
+5. Установщик попросит домен и токен MAX-бота. Он сам установит Docker, скачает ветку `new-bot`, создаст случайные секреты, сформирует локальный файл `.env` с правами доступа только для root и запустит приложение, PostgreSQL и Caddy.
+6. После установки проверь адрес `https://ТВОЙ-ДОМЕН/health`. В ответе должно быть `{"ok":true,...}`. Caddy сам запросит публичный TLS-сертификат.
+7. При первом запуске приложение зарегистрирует HTTPS Webhook MAX через `POST /subscriptions`.
+
+Секреты генерируются на сервере и не передаются в GitHub. Токен MAX вводится в скрытом режиме прямо в SSH-терминале. Если домен ещё не настроен, установщик остановится и попросит сначала создать DNS A-запись.
 
 ## Подключение каналов
 
