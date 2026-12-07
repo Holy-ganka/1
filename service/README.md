@@ -17,7 +17,7 @@ Multi-user service: each MAX user can connect MAX channels and VK communities, c
 
 Required environment variables:
 
-- `DATABASE_URL` — managed PostgreSQL connection string.
+- `DATABASE_URL` — PostgreSQL connection string. The VPS Compose bundle runs PostgreSQL in a private Docker network.
 - `MAX_BOT_TOKEN` — MAX bot API token.
 - `MAX_WEBHOOK_SECRET` — 5–256 characters; use only letters, digits and hyphens.
 - `PUBLIC_BASE_URL` — the public HTTPS address of this service.
