@@ -5,16 +5,8 @@ MAX_TOKEN = os.environ.get("MAX_BOT_TOKEN")
 MAX_ROOT_CA = os.environ.get("MAX_ROOT_CA_PATH")
 MAX_CHANNEL_ID = os.environ.get("MAX_CHANNEL_ID")
 VK_TOKEN = os.environ.get("VK_ACCESS_TOKEN")
+VK_GROUP_ID = int(os.environ.get("VK_GROUP_ID", "211303526"))
 VK_API_VERSION = "5.199"
-
-if not MAX_TOKEN:
-    raise SystemExit("MAX_BOT_TOKEN is not configured.")
-if not MAX_ROOT_CA or not os.path.isfile(MAX_ROOT_CA):
-    raise SystemExit("The verified MAX root CA file is missing.")
-if not MAX_CHANNEL_ID:
-    raise SystemExit("MAX_CHANNEL_ID is not configured.")
-if not VK_TOKEN:
-    raise SystemExit("VK_ACCESS_TOKEN is not configured.")
 
 def max_get(path, params=None):
     response = requests.get(
@@ -24,9 +16,6 @@ def max_get(path, params=None):
         timeout=30,
         verify=MAX_ROOT_CA,
     )
-    print(f"MAX {path}: HTTP {response.status_code}")
-    if not response.ok:
-        print("MAX response:", response.text[:1000])
     response.raise_for_status()
     return response.json()
 
@@ -39,51 +28,49 @@ def vk_call(method, params=None):
         params=payload,
         timeout=30,
     )
-    print(f"VK {method}: HTTP {response.status_code}")
     response.raise_for_status()
     data = response.json()
     if "error" in data:
         error = data["error"]
-        # Never print the access token or request URL.
-        raise RuntimeError(
-            f"VK API error {error.get('error_code')}: {error.get('error_msg')}"
-        )
+        raise RuntimeError(f"VK {method} error {error.get('error_code')}: {error.get('error_msg')}")
     return data.get("response")
 
 def main():
-    print("=== MAX diagnostic ===")
-    bot = max_get("/me")
-    bot_id = bot.get("user_id")
-    print("MAX bot authorization: OK")
-    print("MAX bot username:", bot.get("username", "(not returned)"))
-    print("MAX bot ID:", bot_id)
+    for key, value in {
+        "MAX_BOT_TOKEN": MAX_TOKEN,
+        "MAX_ROOT_CA_PATH": MAX_ROOT_CA,
+        "MAX_CHANNEL_ID": MAX_CHANNEL_ID,
+        "VK_ACCESS_TOKEN": VK_TOKEN,
+    }.items():
+        if not value:
+            raise SystemExit(f"{key} is not configured.")
 
-    admins = max_get(f"/chats/{MAX_CHANNEL_ID}/members/admins")
-    bot_admin = next(
-        (member for member in admins.get("members", [])
-         if str(member.get("user_id")) == str(bot_id)),
-        None,
-    )
-    if not bot_admin:
-        print("MAX bot administrator record was not found.")
-    else:
-        permissions = bot_admin.get("permissions") or []
-        print("MAX channel permissions:", permissions)
-        print("MAX can read all messages:", "read_all_messages" in permissions)
-        print("MAX can write:", "write" in permissions)
+    if not os.path.isfile(MAX_ROOT_CA):
+        raise SystemExit("The verified MAX root CA file is missing.")
 
-    updates = max_get("/updates", {"limit": 100, "timeout": 0})
-    print("MAX updates currently available:", len(updates.get("updates", [])))
-    print("MAX marker present:", updates.get("marker") is not None)
+    print("=== MAX source history check ===")
+    history = max_get("/messages", {"chat_id": MAX_CHANNEL_ID, "count": 5})
+    messages = history.get("messages", [])
+    print("Recent MAX posts returned:", len(messages))
+    for msg in messages:
+        body = msg.get("body") or {}
+        attachments = body.get("attachments") or []
+        recipient = msg.get("recipient") or {}
+        print({
+            "mid": body.get("mid"),
+            "timestamp": msg.get("timestamp"),
+            "channel_id": recipient.get("chat_id"),
+            "text_length": len(body.get("text") or ""),
+            "attachment_types": [a.get("type") for a in attachments],
+            "attachment_count": len(attachments),
+            "has_public_link": bool(msg.get("url")),
+        })
 
-    print("=== VK diagnostic ===")
-    resolved = vk_call("utils.resolveScreenName", {"screen_name": "moholife"})
-    print("VK screen name resolution:", resolved)
-    if not resolved or resolved.get("type") != "group":
-        raise RuntimeError("The VK short name did not resolve to a community.")
-    print("VK community ID:", resolved.get("object_id"))
-    print("VK key accepted for community lookup: OK")
-    print("Diagnostic completed. No VK posts were created.")
+    print("=== VK community wall read check ===")
+    wall = vk_call("wall.get", {"owner_id": -VK_GROUP_ID, "count": 1})
+    print("VK wall read accepted: OK")
+    print("VK wall post count visible in sample:", len(wall.get("items", [])))
+    print("VK diagnostic completed. No posts or media were uploaded.")
 
 if __name__ == "__main__":
     try:
