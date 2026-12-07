@@ -24,6 +24,11 @@ case "$ID" in
   *) fail "Поддерживаются Ubuntu и Debian. Обнаружено: $ID" ;;
 esac
 
+echo "Устанавливаю необходимые системные пакеты..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y ca-certificates curl git openssl python3
+
 if [[ -d "$APP_ROOT/app" ]]; then
   fail "Каталог $APP_ROOT/app уже существует. Установщик не будет перезаписывать его."
 fi
@@ -52,11 +57,6 @@ echo
 [[ "$MAX_BOT_TOKEN" != *$'\n'* ]] || fail "Токен содержит перенос строки."
 
 echo
-echo "Устанавливаю необходимые системные пакеты..."
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
-apt-get install -y ca-certificates curl git openssl python3
-
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
   echo "Устанавливаю Docker Engine и Docker Compose..."
   curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
