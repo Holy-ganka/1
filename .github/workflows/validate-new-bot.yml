@@ -23,6 +23,9 @@ jobs:
           python-version: "3.12"
       - name: Compile Python backend
         run: python -m py_compile service/app.py
+      - name: Test MAX message routing
+        working-directory: service
+        run: python -m unittest discover -s tests -v
       - name: Check Docker build file and dependencies
         run: |
           test -s service/Dockerfile
