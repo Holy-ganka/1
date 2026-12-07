@@ -29,3 +29,5 @@ jobs:
           test -s service/README.md
       - name: Build container image
         run: docker build --tag max-vk-autoposter:test service
+      - name: Smoke-test backend import inside the image
+        run: docker run --rm max-vk-autoposter:test python -c "import app; assert app.app.title == 'Автопостинг MAX → VK'; print('Backend import: OK')"
