@@ -51,3 +51,4 @@ jobs:
         env:
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
           MAX_CHANNEL_ID: "-76223426802995"
+          VK_ACCESS_TOKEN: ${{ secrets.VK_ACCESS_TOKEN }}
