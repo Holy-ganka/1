@@ -2,9 +2,6 @@ name: Проверка MAX и VK (без публикации)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
