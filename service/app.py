@@ -5,7 +5,6 @@ import time
 import logging
 import secrets
 import hashlib
-import base64
 import threading
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
@@ -679,9 +678,9 @@ def publish_post(connection, message):
     }
     notes = []
     if "image" in attachment_types:
-        notes.append("В исходном посте есть фотография — открой оригинал в MAX.")
+        notes.append("В MAX-посте есть фотография; она доступна по ссылке на оригинал.")
     if "video" in attachment_types:
-        notes.append("В исходном посте есть видео — открой оригинал в MAX.")
+        notes.append("В MAX-посте есть видео; оно доступно по ссылке на оригинал.")
     if notes:
         text += "\n\n" + "\n".join(notes)
     if source_url:
@@ -954,32 +953,4 @@ async def connect_vk_submit(request: Request):
     return HTMLResponse(
         "<h2>Сообщество VK подключено ✅</h2>"
         "<p>Ключ сохранён в зашифрованном виде. Вернись в MAX и нажми «Создать связку».</p>"
-    )
-
-
-def vk_callback(
-    code: str | None = None,
-    state: str | None = None,
-    device_id: str | None = None,
-    error: str | None = None,
-    error_description: str | None = None,
-):
-    if error:
-        return HTMLResponse(
-            "<h2>Авторизация VK отменена</h2>"
-            "<p>Вернись в MAX и повтори подключение, если нужно.</p>"
-        )
-    try:
-        complete_vk_oauth(code or "", state or "", device_id or "")
-    except Exception as exc:
-        # Never include tokens, verifier, or authorization codes in the response.
-        return HTMLResponse(
-            "<h2>Не удалось подключить VK</h2>"
-            f"<p>{str(exc)[:300]}</p>"
-            "<p>Вернись в MAX и попробуй подключить аккаунт ещё раз.</p>",
-            status_code=400,
-        )
-    return HTMLResponse(
-        "<h2>ВКонтакте подключён ✅</h2>"
-        "<p>Вернись в MAX: бот отправил список доступных сообществ.</p>"
     )
