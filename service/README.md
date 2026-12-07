@@ -25,7 +25,7 @@ Required environment variables:
 - `FERNET_KEY` — stable encryption key for stored VK tokens.
 - `INITIAL_MAX_CHANNEL_IDS` — optional comma-separated channel IDs already containing the bot before webhook setup.
 
-The application derives the VK callback and MAX webhook URLs from `PUBLIC_BASE_URL` if the dedicated variables are omitted.
+The application derives the MAX webhook URL from `PUBLIC_BASE_URL` if `MAX_WEBHOOK_URL` is omitted.
 
 Generate a Fernet key locally with:
 
@@ -48,7 +48,7 @@ Follow the [VPS deployment guide](../deploy/README.md). MAX Webhook requires a p
 ## MAX channel onboarding
 
 1. A user starts the MAX bot in a private dialog.
-2. The user adds the bot as an administrator to each channel, with `read_all_messages` and `write`.
+2. The user adds the bot as an administrator to each channel, with `read_all_messages`. The bot does not need permission to publish to MAX.
 3. MAX sends a `bot_added` event; the service records the channel ID.
 4. The user chooses “Проверить каналы”. The service checks that the current MAX user is an administrator of the channel before associating it with their account.
 
@@ -58,9 +58,9 @@ Follow the [VPS deployment guide](../deploy/README.md). MAX Webhook requires a p
 2. Create a community access key with the “Стена” permission.
 3. In the MAX bot, click “Подключить VK”. The bot sends a one-time HTTPS form link.
 4. Paste the community URL and the key into that form. The key is encrypted before it is stored.
-5. The bot validates the key against VK without creating a post, then shows the connected community in the MAX menu.
+5. The bot checks that the key has the `wall` permission and that it belongs to the selected community, without publishing anything during setup.
 
-The first release copies text and adds a link to the original MAX post. It does not upload photo/video files to VK. The community key cannot call VK's `photos.getWallUploadServer` endpoint.
+The first release copies text and adds a link to the original MAX post. It does not upload photo/video files to VK. VK's community key is not allowed to call `photos.getWallUploadServer`; the first real post still needs a controlled end-to-end test after deployment.
 
 ## Local development
 
