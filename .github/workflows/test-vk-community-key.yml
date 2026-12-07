@@ -57,4 +57,19 @@ jobs:
           else:
               print("The result is inconclusive; inspect the returned validation error.")
               raise SystemExit(3)
+          print("Checking photo upload permission (requesting upload URL only)...")
+          photo = requests.post(
+              "https://api.vk.ru/method/photos.getWallUploadServer",
+              headers={"Authorization": f"Bearer {token}"},
+              data={"v": "5.199", "group_id": "211303526"},
+              timeout=30
+          )
+          photo.raise_for_status()
+          photo_data = photo.json()
+          if "error" in photo_data:
+              err = photo_data["error"]
+              print("Photos API error code:", err.get("error_code"))
+              print("Photos API response:", err.get("error_msg"))
+              raise SystemExit(4)
+          print("Photo upload permission: available. No photo was uploaded.")
           PY
