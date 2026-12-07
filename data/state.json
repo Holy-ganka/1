@@ -1,0 +1,8 @@
+{
+  "initialized": true,
+  "last_processed_timestamp": 1796641046675,
+  "processed_ids": [
+    "mid.ffffbaacd9b8cacd01a25026c09348ad"
+  ],
+  "note": "Baseline set during setup. Older MAX posts will not be backfilled."
+}
