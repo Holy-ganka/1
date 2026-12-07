@@ -1,4 +1,4 @@
-name: Автопостинг MAX → VK
+name: MAX → VK — безопасная диагностика
 
 on:
   schedule:
@@ -67,4 +67,4 @@ jobs:
           VK_GROUP_ID: "211303526"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AUTOPUBLISH_ENABLED: "true"
-          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || '1' }}
+          DRY_RUN: "1"
