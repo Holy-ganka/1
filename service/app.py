@@ -115,6 +115,9 @@ def init_db():
     with db() as conn:
         for statement in statements:
             conn.execute(statement)
+        conn.execute(
+            "ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS processing_started_at TIMESTAMPTZ"
+        )
         conn.commit()
 
 
