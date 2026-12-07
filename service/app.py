@@ -416,7 +416,7 @@ button{{width:100%;margin-top:22px;border:0;border-radius:10px;background:#2787e
 <input id="community_token" name="community_token" type="password" autocomplete="off" spellcheck="false" required>
 <p class="note">Ключ передаётся по HTTPS и хранится в зашифрованном виде. Не отправляй его в общий чат MAX.</p>
 <button type="submit">Подключить сообщество</button>
-</form></main></body></html>""
+</form></main></body></html>"""
 
 def create_link(user_id, chat_id, group_id):
     with db() as conn:
