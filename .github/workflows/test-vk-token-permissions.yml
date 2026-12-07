@@ -1,0 +1,48 @@
+name: Read-only VK token permission check
+
+on:
+  push:
+    branches:
+      - new-bot
+    paths:
+      - ".github/workflows/test-vk-token-permissions.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read VK community token permission mask
+        env:
+          VK_ACCESS_TOKEN: ${{ secrets.VK_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          token = os.environ.get("VK_ACCESS_TOKEN")
+          if not token:
+              raise SystemExit("VK_ACCESS_TOKEN is missing")
+
+          response = requests.post(
+              "https://api.vk.ru/method/groups.getTokenPermissions",
+              headers={"Authorization": f"Bearer {token}"},
+              data={"v": "5.199"},
+              timeout=30
+          )
+          response.raise_for_status()
+          data = response.json()
+          if "error" in data:
+              err = data["error"]
+              print("Permission check error:", err.get("error_code"), err.get("error_msg"))
+              raise SystemExit(2)
+          permissions = data.get("response", {}).get("permissions", [])
+          names = [item.get("name") for item in permissions]
+          print("Token permissions:", ", ".join(sorted(x for x in names if x)))
+          print("Wall permission present:", "wall" in names)
+          if "wall" not in names:
+              raise SystemExit("Community key does not have wall permission")
+          PY
