@@ -1,0 +1,29 @@
+name: Validate new bot backend
+
+on:
+  push:
+    branches:
+      - new-bot
+    paths:
+      - "service/**"
+      - ".github/workflows/validate-new-bot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python backend
+        run: python -m py_compile service/app.py
+      - name: Check Docker build file and dependencies
+        run: |
+          test -s service/Dockerfile
+          test -s service/requirements.txt
+          test -s service/README.md
