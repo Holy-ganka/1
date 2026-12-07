@@ -194,9 +194,12 @@ def message_button(text):
 def menu(user_id, welcome=False):
     heading = "Привет! Это сервис автопостинга MAX → VK.\n\n" if welcome else ""
     buttons = [
-        [message_button("➕ Добавить канал MAX"), message_button("🔗 Подключить VK")],
-        [message_button("🔀 Создать связку"), message_button("📋 Мои подключения")],
-        [message_button("🕘 История публикаций"), message_button("❔ Помощь")],
+        [message_button("➕ Добавить канал MAX")],
+        [message_button("🔗 Подключить VK")],
+        [message_button("🔀 Создать связку")],
+        [message_button("📋 Мои подключения")],
+        [message_button("🕘 История публикаций")],
+        [message_button("❔ Помощь")],
     ]
     send(user_id, heading + "**Подключай каналы MAX и сообщества VK, создавай связки и управляй ими здесь.**", buttons)
 
@@ -730,6 +733,23 @@ def publish_post(connection, message):
         raise
 
 
+def handle_dm_safely(user_id, text):
+    try:
+        handle_dm(user_id, text)
+    except Exception:
+        logger.exception("Could not handle private MAX command for user %s", user_id)
+        try:
+            send(
+                user_id,
+                "Не удалось выполнить это действие. Проверь, что бот добавлен в канал "
+                "администратором и у него есть право читать публикации, а ключ VK активен. "
+                "Попробуй ещё раз или открой «Помощь».",
+                [[message_button("❔ Помощь")], [message_button("⬅️ В меню")]],
+            )
+        except Exception:
+            logger.exception("Could not send command failure notice to MAX user %s", user_id)
+
+
 def process_update(update):
     kind = update.get("update_type")
     if kind == "bot_added":
@@ -800,7 +820,7 @@ def process_update(update):
             user_id = sender.get("user_id") or sender.get("id")
             text = (message.get("body") or {}).get("text") or ""
             if user_id:
-                handle_dm(int(user_id), text)
+                handle_dm_safely(int(user_id), text)
             return
 
         # Do not publish messages from ordinary group chats.
