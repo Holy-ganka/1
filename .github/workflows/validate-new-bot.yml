@@ -34,3 +34,5 @@ jobs:
           docker run --rm max-vk-autoposter:test python -c 'import app; assert app.app.title == "Автопостинг MAX → VK"; print("Backend import: OK")'
       - name: Validate VPS Compose configuration
         run: docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet
+      - name: Check VPS installer shell syntax
+        run: bash -n deploy/install.sh
