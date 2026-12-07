@@ -1,8 +1,6 @@
 name: MAX → VK — безопасная диагностика
 
 on:
-  schedule:
-    - cron: "7,22,37,52 * * * *"
   push:
     branches:
       - main
