@@ -241,6 +241,12 @@ def channel_admin_check(user_id, chat_id):
     )
 
 
+def bot_can_read_channel(chat_id):
+    member = max_call("GET", f"/chats/{chat_id}/members/me")
+    permissions = set(member.get("permissions") or [])
+    return "read_all_messages" in permissions
+
+
 def my_channels(user_id):
     with db() as conn:
         rows = conn.execute(
@@ -249,7 +255,7 @@ def my_channels(user_id):
     result = []
     for row in rows:
         try:
-            if channel_admin_check(user_id, int(row["chat_id"])):
+            if channel_admin_check(user_id, int(row["chat_id"])) and bot_can_read_channel(int(row["chat_id"])):
                 with db() as conn:
                     conn.execute(
                         """INSERT INTO user_channels(max_user_id,chat_id)
@@ -578,6 +584,13 @@ def handle_dm(user_id, text):
         chat_id = int(match.group(1))
         if not channel_admin_check(user_id, chat_id):
             send(user_id, "Твой аккаунт не найден среди администраторов этого канала.")
+            return
+        if not bot_can_read_channel(chat_id):
+            send(
+                user_id,
+                "Я есть в канале, но у меня нет права читать все публикации. "
+                "Открой настройки администраторов MAX и включи для бота право read_all_messages.",
+            )
             return
         with db() as conn:
             channel = conn.execute(
