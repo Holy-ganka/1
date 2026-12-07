@@ -16,10 +16,6 @@ services:
         sync: false
       - key: PUBLIC_BASE_URL
         sync: false
-      - key: VK_APP_ID
-        sync: false
-      - key: VK_REDIRECT_URI
-        sync: false
       - key: FERNET_KEY
         sync: false
       - key: INITIAL_MAX_CHANNEL_IDS
