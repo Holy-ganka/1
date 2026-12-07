@@ -27,3 +27,5 @@ jobs:
           test -s service/Dockerfile
           test -s service/requirements.txt
           test -s service/README.md
+      - name: Build container image
+        run: docker build --tag max-vk-autoposter:test service
