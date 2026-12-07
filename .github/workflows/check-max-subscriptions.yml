@@ -1,0 +1,47 @@
+name: Read-only MAX subscription check
+
+on:
+  push:
+    branches:
+      - new-bot
+    paths:
+      - ".github/workflows/check-max-subscriptions.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read current MAX webhook subscriptions without changing them
+        env:
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          token = os.environ.get("MAX_BOT_TOKEN")
+          if not token:
+              raise SystemExit("MAX_BOT_TOKEN is missing")
+
+          response = requests.get(
+              "https://platform-api2.max.ru/subscriptions",
+              headers={"Authorization": token, "Accept": "application/json"},
+              timeout=20
+          )
+          print("HTTP status:", response.status_code)
+          response.raise_for_status()
+          data = response.json()
+          print("Response keys:", sorted(data.keys()))
+          subscriptions = data.get("subscriptions")
+          print("Subscriptions field type:", type(subscriptions).__name__)
+          print("Subscription count:", len(subscriptions or []))
+          for item in subscriptions or []:
+              print({
+                  "url_configured": bool(item.get("url")),
+                  "update_types": sorted(item.get("update_types") or [])
+              })
+          PY
