@@ -5,7 +5,7 @@ MAX_TOKEN = os.environ.get("MAX_BOT_TOKEN")
 MAX_ROOT_CA = os.environ.get("MAX_ROOT_CA_PATH")
 MAX_CHANNEL_ID = os.environ.get("MAX_CHANNEL_ID")
 VK_TOKEN = os.environ.get("VK_ACCESS_TOKEN")
-VK_GROUP_ID = int(os.environ.get("VK_GROUP_ID", "211303526"))
+VK_GROUP_ID = "211303526"
 VK_API_VERSION = "5.199"
 
 def max_get(path, params=None):
@@ -19,21 +19,17 @@ def max_get(path, params=None):
     response.raise_for_status()
     return response.json()
 
-def vk_call(method, params=None):
+def vk_raw_call(method, params=None):
     payload = dict(params or {})
     payload["v"] = VK_API_VERSION
-    response = requests.get(
+    response = requests.post(
         f"https://api.vk.ru/method/{method}",
         headers={"Authorization": f"Bearer {VK_TOKEN}"},
-        params=payload,
+        data=payload,
         timeout=30,
     )
     response.raise_for_status()
-    data = response.json()
-    if "error" in data:
-        error = data["error"]
-        raise RuntimeError(f"VK {method} error {error.get('error_code')}: {error.get('error_msg')}")
-    return data.get("response")
+    return response.json()
 
 def main():
     for key, value in {
@@ -44,7 +40,6 @@ def main():
     }.items():
         if not value:
             raise SystemExit(f"{key} is not configured.")
-
     if not os.path.isfile(MAX_ROOT_CA):
         raise SystemExit("The verified MAX root CA file is missing.")
 
@@ -66,11 +61,30 @@ def main():
             "has_public_link": bool(msg.get("url")),
         })
 
-    print("=== VK community wall read check ===")
-    wall = vk_call("wall.get", {"owner_id": -VK_GROUP_ID, "count": 1})
-    print("VK wall read accepted: OK")
-    print("VK wall post count visible in sample:", len(wall.get("items", [])))
-    print("VK diagnostic completed. No posts or media were uploaded.")
+    print("=== Safe VK wall.post permission probe ===")
+    probe = vk_raw_call("wall.post", {
+        # Deliberately invalid owner_id: VK must reject this request
+        # before creating any post on the real community wall.
+        "owner_id": "INVALID_OWNER_ID_FOR_PERMISSION_CHECK",
+        "from_group": 1,
+        "message": "This request must never be published.",
+    })
+    error = probe.get("error")
+    if not error:
+        raise RuntimeError("Unexpected VK response without an error; no post was intentionally sent.")
+    code = error.get("error_code")
+    message = error.get("error_msg", "")
+    print("VK wall.post validation response code:", code)
+    print("VK wall.post validation response:", message)
+    if code == 27:
+        raise RuntimeError("VK rejected wall.post with this community token (error 27).")
+    if code == 100:
+        print("VK accepted the wall.post method and rejected only the intentionally invalid owner_id.")
+        print("This confirms method-level access without publishing anything.")
+    else:
+        raise RuntimeError(f"VK returned unexpected validation code {code}: {message}")
+
+    print("Diagnostic completed. No VK posts were created.")
 
 if __name__ == "__main__":
     try:
