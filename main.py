@@ -1,14 +1,15 @@
 
 import os
 import requests
-
+import certifi
 token = os.environ["MAX_BOT_TOKEN"]
 
 response = requests.get(
     "https://platform-api2.max.ru/updates",
     headers={"Authorization": token},
     params={"limit": 100, "timeout": 0},
-    timeout=30
+   timeout=30,
+verify=certifi.where()
 )
 
 response.raise_for_status()
