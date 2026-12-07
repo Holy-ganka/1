@@ -8,6 +8,7 @@ import hashlib
 import threading
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
+from html import escape
 
 import psycopg
 import requests
@@ -389,8 +390,8 @@ def save_vk_community(user_id, one_time_key, community_url, community_token):
 
 
 def vk_setup_form_html(one_time_key, error=None):
-    safe_key = one_time_key
-    error_html = f'<p class="error">{error}</p>' if error else ""
+    safe_key = escape(one_time_key, quote=True)
+    error_html = f'<p class="error">{escape(str(error))}</p>' if error else ""
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Подключение сообщества VK</title>
@@ -857,6 +858,21 @@ def seed_existing_channels():
 def startup():
     global worker_started
     init_db()
+    required = {
+        "MAX_BOT_TOKEN": MAX_BOT_TOKEN,
+        "MAX_WEBHOOK_SECRET": MAX_WEBHOOK_SECRET,
+        "PUBLIC_BASE_URL": PUBLIC_BASE_URL,
+        "FERNET_KEY": FERNET_KEY,
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise RuntimeError("Missing required settings: " + ", ".join(missing))
+    if not PUBLIC_BASE_URL.startswith("https://"):
+        raise RuntimeError("PUBLIC_BASE_URL must use HTTPS.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{5,256}", MAX_WEBHOOK_SECRET):
+        raise RuntimeError("MAX_WEBHOOK_SECRET must be 5–256 letters, digits, underscores or hyphens.")
+    if not MAX_WEBHOOK_URL.startswith("https://"):
+        raise RuntimeError("MAX_WEBHOOK_URL must use HTTPS.")
     seed_existing_channels()
     register_webhook()
     with worker_lock:
