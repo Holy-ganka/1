@@ -112,9 +112,6 @@ def init_db():
         conn.execute(
             "ALTER TABLE vk_groups ADD COLUMN IF NOT EXISTS token_enc TEXT"
         )
-        conn.execute(
-            "ALTER TABLE vk_groups ADD COLUMN IF NOT EXISTS token_enc TEXT"
-        )
         conn.commit()
 
 
@@ -832,15 +829,56 @@ def register_webhook():
         return
     if not MAX_WEBHOOK_URL.startswith("https://"):
         raise RuntimeError("MAX_WEBHOOK_URL must use HTTPS.")
-    max_call("POST", "/subscriptions", body={
+
+    expected_types = [
+        "bot_added", "bot_removed", "bot_started", "message_created",
+        "message_edited", "bot_admin_permissions_changed",
+    ]
+    secret_hash = hashlib.sha256(MAX_WEBHOOK_SECRET.encode()).hexdigest()
+
+    with db() as conn:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"""
+        )
+        stored = conn.execute(
+            "SELECT value FROM app_settings WHERE key='max_webhook_secret_hash'"
+        ).fetchone()
+        conn.commit()
+
+    current = max_call("GET", "/subscriptions").get("subscriptions", [])
+    same_url = next(
+        (item for item in current if item.get("url") == MAX_WEBHOOK_URL),
+        None,
+    )
+    current_types = set((same_url or {}).get("update_types") or [])
+    secret_unchanged = bool(stored and stored.get("value") == secret_hash)
+
+    if same_url and set(expected_types).issubset(current_types) and secret_unchanged:
+        return
+
+    if same_url:
+        max_call("DELETE", "/subscriptions", params={"url": MAX_WEBHOOK_URL})
+
+    result = max_call("POST", "/subscriptions", body={
         "url": MAX_WEBHOOK_URL,
-        "update_types": [
-            "bot_added", "bot_removed", "bot_started", "message_created",
-            "message_edited", "bot_admin_permissions_changed",
-        ],
+        "update_types": expected_types,
         "secret": MAX_WEBHOOK_SECRET,
     })
+    if isinstance(result, dict) and result.get("success") is False:
+        raise RuntimeError(result.get("message") or "MAX webhook registration failed.")
 
+    with db() as conn:
+        conn.execute(
+            """INSERT INTO app_settings(key,value,updated_at)
+               VALUES ('max_webhook_secret_hash',%s,now())
+               ON CONFLICT(key) DO UPDATE SET
+                 value=EXCLUDED.value,updated_at=now()""",
+            (secret_hash,),
+        )
+        conn.commit()
 
 def seed_existing_channels():
     for value in [item.strip() for item in INITIAL_MAX_CHANNEL_IDS.split(",") if item.strip()]:
